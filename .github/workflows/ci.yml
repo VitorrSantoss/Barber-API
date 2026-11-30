@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Testes (H2 + MySQL real via Testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # O runner tem Docker: os testes *MySqlTest sobem um MySQL 8.4 de verdade
+      - name: Testes
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Relatórios dos testes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+
+  imagem:
+    name: Build da imagem Docker
+    needs: testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build
+        run: docker build -t barbearia-api:ci .
+      - name: docker compose config
+        run: cp .env.producao.example .env && sed -i 's/^\(DB_PASSWORD\|MYSQL_ROOT_PASSWORD\|JWT_SECRET\)=$/\1=ci/' .env && docker compose config --quiet
