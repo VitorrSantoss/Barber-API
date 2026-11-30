@@ -1,0 +1,31 @@
+# Proxy reverso com HTTPS automático (Let's Encrypt). DOMINIO e
+# EMAIL_LETSENCRYPT vêm do .env (ver docker-compose.yml).
+{
+	email {$EMAIL_LETSENCRYPT}
+}
+
+{$DOMINIO} {
+	encode zstd gzip
+
+	header {
+		# Só HTTPS daqui para frente (o Caddy já redireciona http -> https)
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# API: /api/clientes -> api:8080/clientes (o prefixo é removido).
+	# WebSocket (/api/ws) passa pelo mesmo bloco.
+	handle_path /api/* {
+		reverse_proxy api:8080
+	}
+
+	# Front (SPA). Os cabeçalhos de segurança do front (CSP etc.) vêm do Nginx dele.
+	handle {
+		reverse_proxy front:80
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

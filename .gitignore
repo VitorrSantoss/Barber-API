@@ -34,3 +34,6 @@ build/
 
 ### Variáveis locais (credenciais) ###
 .env
+
+### Backups do banco (ficam só no servidor) ###
+backups/
