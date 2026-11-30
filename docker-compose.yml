@@ -1,0 +1,123 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Produção: um domínio só, com HTTPS automático (Caddy + Let's Encrypt).
+#
+#   https://DOMINIO/       -> front (Barber-Front, Nginx)
+#   https://DOMINIO/api/*  -> esta API (o prefixo /api é removido pelo Caddy)
+#   wss://DOMINIO/api/ws   -> WebSocket da fila
+#
+# Só o Caddy publica portas (80/443). API, MySQL e front ficam na rede interna.
+# Variáveis: copie .env.producao.example para .env e preencha.
+# Guia completo: docs/DEPLOY.md
+# ──────────────────────────────────────────────────────────────────────────────
+name: barbearia
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: barbearia
+      # usuário próprio da aplicação, com permissão só no schema barbearia
+      MYSQL_USER: ${DB_USERNAME:?defina DB_USERNAME no .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD no .env}
+      TZ: ${APP_TIMEZONE:-America/Recife}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./deploy/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks: [interna]
+
+  api:
+    build: .
+    image: barbearia-api:latest
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/barbearia
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -base64 48)}
+      CORS_ALLOWED_ORIGINS: https://${DOMINIO:?defina DOMINIO no .env}
+      BARBEIROS_SENHAS_INICIAIS: ${BARBEIROS_SENHAS_INICIAIS:-}
+      CLIENTES_DIAS_INATIVIDADE: ${CLIENTES_DIAS_INATIVIDADE:-90}
+      PRIVACIDADE_VERSAO: ${PRIVACIDADE_VERSAO:-1.0}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Recife}
+      TZ: ${APP_TIMEZONE:-America/Recife}
+    networks: [interna]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "10" }
+
+  front:
+    build:
+      context: ${FRONT_DIR:-../Barber-Front}
+      args:
+        VITE_API_URL: /api
+        VITE_BARBEARIA_NOME: ${BARBEARIA_NOME:-BarberHouse}
+        VITE_BARBEARIA_DESTAQUE: ${BARBEARIA_DESTAQUE:-}
+        VITE_BARBEARIA_SLOGAN: ${BARBEARIA_SLOGAN:-}
+        VITE_CONTATO_PRIVACIDADE: ${CONTATO_PRIVACIDADE:-}
+        VITE_DIAS_RETENCAO: ${CLIENTES_DIAS_INATIVIDADE:-90}
+        VITE_EXPEDIENTE: ${EXPEDIENTE:-08:00-12:00,14:00-19:00}
+        VITE_INTERVALO_MINUTOS: ${INTERVALO_MINUTOS:-30}
+        VITE_DIAS_ABERTOS: ${DIAS_ABERTOS:-1-6}
+    image: barbearia-front:latest
+    restart: unless-stopped
+    networks: [interna]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api, front]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO}
+      EMAIL_LETSENCRYPT: ${EMAIL_LETSENCRYPT:?defina EMAIL_LETSENCRYPT no .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [interna]
+
+  # Backup diário do MySQL (mysqldump compactado), com retenção em dias.
+  # Os arquivos ficam em ./backups no servidor: copie-os também para fora dele.
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint: ["bash", "/scripts/agendar-backup.sh"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: barbearia
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PWD: ${DB_PASSWORD}
+      BACKUP_HORA: ${BACKUP_HORA:-03:30}
+      BACKUP_RETENCAO_DIAS: ${BACKUP_RETENCAO_DIAS:-14}
+      TZ: ${APP_TIMEZONE:-America/Recife}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup:/scripts:ro
+    networks: [interna]
+
+volumes:
+  mysql_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  interna:
