@@ -18,6 +18,10 @@ public interface BarbeiroRepository extends JpaRepository<Barbeiro, Long> {
 
   List<Barbeiro> findByAtivoTrueOrderByNomeAsc();
 
+  boolean existsByIdAndAtivoTrue(Long id);
+
+  Optional<Barbeiro> findFirstByNomeIgnoreCase(String nome);
+
   /**
    * SELECT ... FOR UPDATE na linha do barbeiro. Toda operação que mexe na
    * fila de um barbeiro passa por aqui primeiro, então operações na MESMA
