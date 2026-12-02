@@ -23,7 +23,7 @@ class InfraestruturaTest extends IntegrationTestSupport {
     List<String> versoes = jdbcTemplate.queryForList(
         "SELECT version FROM flyway_schema_history WHERE type = 'SQL' AND success = TRUE ORDER BY installed_rank",
         String.class);
-    assertThat(versoes).containsExactly("1", "2", "3");
+    assertThat(versoes).containsExactly("1", "2", "3", "4");
   }
 
   @Test

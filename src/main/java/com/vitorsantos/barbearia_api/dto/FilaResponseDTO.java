@@ -15,4 +15,18 @@ public record FilaResponseDTO(
     ClienteNaFilaDTO emAtendimento,
     ClienteNaFilaDTO proximo,
     List<ClienteNaFilaDTO> clientes) {
+
+  /**
+   * Versão para quem não é barbeiro (tela pública, clientes, WebSocket):
+   * sem clienteId e só com o primeiro nome de cada cliente.
+   */
+  public FilaResponseDTO publica() {
+    return new FilaResponseDTO(
+        barbeiroId,
+        nomeBarbeiro,
+        totalNaFila,
+        emAtendimento == null ? null : emAtendimento.publico(),
+        proximo == null ? null : proximo.publico(),
+        clientes.stream().map(ClienteNaFilaDTO::publico).toList());
+  }
 }

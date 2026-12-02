@@ -20,8 +20,10 @@ import lombok.extern.slf4j.Slf4j;
  * variável BARBEIROS_SENHAS_INICIAIS no .env). As senhas ficam fora do
  * código e do git; no banco só vai o hash.
  *
- * Só preenche barbeiros que ainda NÃO têm senha — reiniciar a API não
- * sobrescreve senhas já definidas.
+ * Cria o barbeiro se ainda não existir (é assim que o primeiro barbeiro
+ * entra num banco novo) e só preenche quem ainda NÃO tem senha — reiniciar
+ * a API não sobrescreve senhas já definidas. Depois do primeiro acesso,
+ * troque a senha pela API (PUT /barbeiros/me/senha) e esvazie a variável.
  */
 @Slf4j
 @Component
@@ -62,13 +64,14 @@ public class BarbeiroSenhaInicializador implements ApplicationRunner {
       return;
     }
 
-    Barbeiro barbeiro = barbeiroRepository.findAllByOrderByNomeAsc().stream()
-        .filter(b -> b.getNome().equalsIgnoreCase(nome))
-        .findFirst()
-        .orElse(null);
+    Barbeiro barbeiro = barbeiroRepository.findFirstByNomeIgnoreCase(nome).orElse(null);
     if (barbeiro == null) {
-      log.warn("Senha inicial ignorada: não existe barbeiro chamado '{}'", nome);
-      return;
+      // Banco novo em produção: sem isso não haveria como o primeiro barbeiro entrar
+      barbeiro = new Barbeiro();
+      barbeiro.setNome(nome);
+      barbeiro.setAtivo(true);
+      barbeiro = barbeiroRepository.save(barbeiro);
+      log.info("Barbeiro '{}' criado a partir de app.barbeiros.senhas-iniciais", nome);
     }
     if (barbeiro.getSenhaHash() != null) {
       return;

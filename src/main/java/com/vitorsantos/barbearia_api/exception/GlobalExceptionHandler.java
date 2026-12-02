@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -42,7 +43,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ErrorResponseDTO> handleBusinessException(BusinessException ex, WebRequest request) {
-    log.warn("Erro de negócio [{}]: {}", ex.getErrorCode(), ex.getMessage());
+    // Só o código e o caminho: a mensagem pode ter nome/telefone de cliente (LGPD: nada de dado pessoal no log)
+    log.warn("Erro de negócio [{}] em {}", ex.getErrorCode(), caminho(request));
     return responder(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request, null);
   }
 
@@ -57,9 +59,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ErrorResponseDTO> handleDataIntegrityViolation(DataIntegrityViolationException ex,
       WebRequest request) {
-    log.warn("Violação de integridade no banco: {}", ex.getMostSpecificCause().getMessage());
+    log.warn("Violação de integridade no banco em {}", caminho(request));
     return responder(HttpStatus.CONFLICT, ErrorCode.VIOLACAO_INTEGRIDADE,
         "A operação viola uma restrição de integridade dos dados", request, null);
+  }
+
+  /** Ex: ?sort=campoQueNaoExiste numa listagem paginada. */
+  @ExceptionHandler(PropertyReferenceException.class)
+  public ResponseEntity<ErrorResponseDTO> handleOrdenacaoInvalida(PropertyReferenceException ex, WebRequest request) {
+    return responder(HttpStatus.BAD_REQUEST, ErrorCode.REQUISICAO_INVALIDA,
+        "Campo de ordenação inválido: " + ex.getPropertyName(), request, null);
   }
 
   @ExceptionHandler(Exception.class)
@@ -95,7 +104,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @Override
   protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
       HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-    log.warn("Corpo da requisição ilegível: {}", ex.getMessage());
+    log.warn("Corpo da requisição ilegível em {}", caminho(request));
     return comoObject(responder(HttpStatus.BAD_REQUEST, ErrorCode.REQUISICAO_INVALIDA,
         "Corpo da requisição inválido ou mal formatado (verifique o JSON, datas e valores de enum)",
         request, null));
@@ -146,6 +155,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return ResponseEntity.status(status).body(montarCorpo(status, codigo, mensagem, request, erros));
   }
 
+  private static String caminho(WebRequest request) {
+    return request.getDescription(false).replace("uri=", "");
+  }
+
   private ErrorResponseDTO montarCorpo(HttpStatus status, ErrorCode codigo, String mensagem, WebRequest request,
       List<String> erros) {
     return ErrorResponseDTO.builder()
@@ -154,7 +167,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         .erro(status.getReasonPhrase())
         .codigo(codigo)
         .mensagem(mensagem)
-        .path(request.getDescription(false).replace("uri=", ""))
+        .path(caminho(request))
         .erros(erros)
         .build();
   }
