@@ -5,6 +5,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -21,7 +23,11 @@ import jakarta.persistence.LockModeType;
  */
 public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
-  List<Cliente> findByRemovidoEmIsNullOrderByNomeAsc();
+  Page<Cliente> findByRemovidoEmIsNull(Pageable pageable);
+
+  Page<Cliente> findByRemovidoEmIsNullAndNomeContainingIgnoreCase(String nome, Pageable pageable);
+
+  boolean existsByIdAndRemovidoEmIsNull(Long id);
 
   Optional<Cliente> findByIdAndRemovidoEmIsNull(Long id);
 
