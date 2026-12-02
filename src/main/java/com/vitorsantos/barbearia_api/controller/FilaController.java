@@ -15,6 +15,7 @@ import com.vitorsantos.barbearia_api.dto.AgendamentoResponseDTO;
 import com.vitorsantos.barbearia_api.dto.EntradaFilaRequestDTO;
 import com.vitorsantos.barbearia_api.dto.ErrorResponseDTO;
 import com.vitorsantos.barbearia_api.dto.FilaResponseDTO;
+import com.vitorsantos.barbearia_api.security.Usuario;
 import com.vitorsantos.barbearia_api.service.FilaService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,7 +39,8 @@ public class FilaController {
   @Operation(
       summary = "Consulta a fila de um barbeiro",
       description = "Retorna quem está em atendimento, o próximo, o total aguardando e os clientes "
-          + "AGUARDANDO em ordem de chegada, com a posição de cada um (1 = próximo).")
+          + "AGUARDANDO em ordem de chegada, com a posição de cada um (1 = próximo). Pública: sem token de "
+          + "barbeiro, cada cliente aparece só com o primeiro nome e sem clienteId.")
   @ApiResponses({
       @ApiResponse(
           responseCode = "200",
@@ -51,7 +53,7 @@ public class FilaController {
   })
   @GetMapping("/{id}/fila")
   public FilaResponseDTO consultarFilaPorBarbeiro(@PathVariable Long id) {
-    return filaService.consultarFilaPorBarbeiro(id);
+    return paraQuemPede(filaService.consultarFilaPorBarbeiro(id));
   }
 
   @Operation(
@@ -60,13 +62,14 @@ public class FilaController {
   @ApiResponse(responseCode = "200", description = "Lista de filas retornada com sucesso")
   @GetMapping("/fila")
   public List<FilaResponseDTO> consultarFilaDeTodosBarbeiros() {
-    return filaService.consultarFilaDeTodosBarbeiros();
+    return filaService.consultarFilaDeTodosBarbeiros().stream().map(FilaController::paraQuemPede).toList();
   }
 
   @Operation(
       summary = "Coloca um cliente no fim da fila do barbeiro",
       description = "Para o cliente que chegou sem horário marcado. O agendamento é criado direto como "
-          + "AGUARDANDO. Um cliente só pode estar em uma fila por vez.")
+          + "AGUARDANDO. Um cliente só pode estar em uma fila por vez. O cliente logado só coloca a si mesmo "
+          + "(clienteId opcional); o balcão informa o clienteId.")
   @ApiResponses({
       @ApiResponse(
           responseCode = "201",
@@ -89,7 +92,8 @@ public class FilaController {
   public ResponseEntity<AgendamentoResponseDTO> entrarNaFila(
       @PathVariable Long id,
       @RequestBody @Valid EntradaFilaRequestDTO dto) {
-    AgendamentoResponseDTO entrada = filaService.entrarNaFila(id, dto);
+    Long clienteId = ControleDeAcesso.clienteDaRequisicao(dto.clienteId());
+    AgendamentoResponseDTO entrada = filaService.entrarNaFila(id, dto.comClienteId(clienteId));
     return ResponseEntity
         .created(URI.create("/agendamentos/" + entrada.id()))
         .body(entrada);
@@ -116,6 +120,11 @@ public class FilaController {
   @PostMapping("/{id}/fila/proximo")
   public AgendamentoResponseDTO chamarProximo(@PathVariable Long id) {
     return filaService.chamarProximo(id);
+  }
+
+  /** Barbeiro vê a fila completa; os demais, a versão sem dados pessoais. */
+  private static FilaResponseDTO paraQuemPede(FilaResponseDTO fila) {
+    return Usuario.atual().isBarbeiro() ? fila : fila.publica();
   }
 
 }

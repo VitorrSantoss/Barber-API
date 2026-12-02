@@ -48,13 +48,40 @@ public class Cliente {
   @Column(name = "removido_em")
   private LocalDateTime removidoEm;
 
-  public static Cliente novo(String nome, String numero) {
+  /** Quando o cliente aceitou a política de privacidade (LGPD). */
+  @Column(name = "consentimento_em")
+  private LocalDateTime consentimentoEm;
+
+  /** Versão da política de privacidade aceita. */
+  @Column(name = "versao_politica", length = 20)
+  private String versaoPolitica;
+
+  /**
+   * Hash BCrypt do PIN de 4 dígitos criado pelo cliente. Nulo enquanto ele
+   * não criou o PIN (ex: cadastrado no balcão). Nunca é exposto pela API.
+   */
+  @Column(name = "pin_hash", length = 100)
+  private String pinHash;
+
+  /** Registra (de novo) o aceite da política de privacidade. */
+  public void registrarConsentimento(String versao) {
+    this.consentimentoEm = LocalDateTime.now();
+    this.versaoPolitica = versao;
+  }
+
+  /**
+   * @param versaoPolitica versão da política de privacidade que o cliente
+   *                       aceitou no cadastro (o aceite é obrigatório)
+   */
+  public static Cliente novo(String nome, String numero, String versaoPolitica) {
     Cliente cliente = new Cliente();
     LocalDateTime agora = LocalDateTime.now();
     cliente.nome = nome;
     cliente.numero = numero;
     cliente.dataCadastro = agora;
     cliente.ultimoLogin = agora;
+    cliente.consentimentoEm = agora;
+    cliente.versaoPolitica = versaoPolitica;
     return cliente;
   }
 
@@ -74,6 +101,7 @@ public class Cliente {
   public void anonimizar() {
     this.nome = NOME_ANONIMIZADO;
     this.numero = null;
+    this.pinHash = null;
     this.removidoEm = LocalDateTime.now();
   }
 }
