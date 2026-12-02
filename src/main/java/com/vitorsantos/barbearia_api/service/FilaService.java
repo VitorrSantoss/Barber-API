@@ -52,6 +52,7 @@ public class FilaService {
   private final ClienteService clienteService;
   private final ServicoService servicoService;
   private final ApplicationEventPublisher eventPublisher;
+  private final AuditoriaService auditoriaService;
 
   // ───────────────────────────── Consultas ─────────────────────────────
 
@@ -120,6 +121,7 @@ public class FilaService {
 
     cliente.registrarAcesso();
     Agendamento agendamento = agendamentoRepository.save(Agendamento.entrarNaFila(cliente, barbeiro, servico));
+    auditoriaService.registrar(agendamento, null);
 
     eventPublisher.publishEvent(new FilaAtualizadaEvent(barbeiroId));
     return AgendamentoResponseDTO.fromEntity(agendamento);
@@ -140,9 +142,11 @@ public class FilaService {
             ErrorCode.FILA_VAZIA));
 
     proximo.mudarStatus(StatusAgendamento.EM_ATENDIMENTO);
+    Agendamento salvo = agendamentoRepository.saveAndFlush(proximo);
+    auditoriaService.registrar(salvo, StatusAgendamento.AGUARDANDO);
 
     eventPublisher.publishEvent(new FilaAtualizadaEvent(barbeiroId));
-    return AgendamentoResponseDTO.fromEntity(agendamentoRepository.saveAndFlush(proximo));
+    return AgendamentoResponseDTO.fromEntity(salvo);
   }
 
   /**
@@ -179,6 +183,7 @@ public class FilaService {
 
     agendamento.mudarStatus(novoStatus);
     Agendamento salvo = agendamentoRepository.saveAndFlush(agendamento);
+    auditoriaService.registrar(salvo, statusAnterior);
 
     if (StatusAgendamento.NA_FILA.contains(statusAnterior) || StatusAgendamento.NA_FILA.contains(novoStatus)) {
       eventPublisher.publishEvent(new FilaAtualizadaEvent(barbeiro.getId()));
