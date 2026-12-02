@@ -37,7 +37,8 @@ public class FilaEventListener {
     String destino = "/topic/fila/" + evento.barbeiroId();
     try {
       FilaResponseDTO filaAtualizada = filaService.consultarFilaPorBarbeiro(evento.barbeiroId());
-      messagingTemplate.convertAndSend(destino, filaAtualizada);
+      // O tópico é público (qualquer um pode se inscrever): vai a versão sem dados pessoais
+      messagingTemplate.convertAndSend(destino, filaAtualizada.publica());
       log.debug("Fila do barbeiro {} publicada em {} ({} cliente(s) aguardando)",
           evento.barbeiroId(), destino, filaAtualizada.totalNaFila());
     } catch (RuntimeException ex) {
