@@ -1,13 +1,19 @@
 package com.vitorsantos.barbearia_api.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * Dados que o cliente da API envia para cadastrar um Cliente.
+ * Cadastro de cliente feito no balcão (pelo barbeiro). O cliente fica sem
+ * PIN e o cria no primeiro acesso pelo celular (POST /clientes/cadastro).
  * Propositalmente NÃO tem id, dataCadastro nem ultimoLogin — esses campos
  * são responsabilidade do sistema, nunca devem vir do request.
+ *
+ * @param aceitePrivacidade o cliente concordou com a política de privacidade
+ *                          (LGPD); obrigatório
  */
 public record ClienteRequestDTO(
 
@@ -17,7 +23,11 @@ public record ClienteRequestDTO(
 
     @NotBlank(message = "O telefone é obrigatório")
     @Pattern(regexp = "^[0-9]{11}$", message = "O telefone deve conter 11 dígitos (DDD + número)")
-    String numero
+    String numero,
+
+    @NotNull(message = "O aceite da política de privacidade é obrigatório")
+    @AssertTrue(message = "O cliente precisa aceitar a política de privacidade")
+    Boolean aceitePrivacidade
 
 ) {
 
